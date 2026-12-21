@@ -13,11 +13,7 @@ import { providePrimeNG } from 'primeng/config';
 import Aura from '@primeng/themes/aura';
 import { CardModule } from 'primeng/card';
 import { ButtonModule } from 'primeng/button';
-import { ConsumiCarburanteService } from './Services/OBD_Handler/consumi_carburante.service';
-import { DiagnosiService } from './Services/OBD_Handler/diagnosi.service';
-import { EmissioniService } from './Services/OBD_Handler/emissioni.service';
 import { MotorePrestazioniService } from './Services/OBD_Handler/motore_prestazioni.service';
-import { TemperatureSensoriService } from './Services/OBD_Handler/temperature_sensori.service';
 import { DrawerModule } from 'primeng/drawer';
 import { CruscottoComponent } from './Pages/cruscotto/cruscotto.component';
 import { DiagnosticaComponent } from './Pages/diagnostica/diagnostica.component';
@@ -38,21 +34,23 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { IftaLabelModule } from 'primeng/iftalabel';
 import { SocketRequestsService } from './Services/socketRequests.service';
-import { UtilsService } from './Services/utils.service';
-import { ips } from 'src/assets/ip';
 import { DividerModule } from 'primeng/divider';
-import { ChartModule } from 'primeng/chart';
 import { ResponsiveService } from './Services/responsive.service';
 import { AltriDatiService } from './Services/OBD_Handler/altri_dati.service';
 import { RichiesteCanaliService } from './Services/OBD_Handler/richieste_canali.service';
-import { CruscottoModelComponent } from './Anime/cruscotto-model/cruscotto-model.component';
 import { NgApexchartsModule } from 'ng-apexcharts';
 
+const host = typeof window !== 'undefined' && window.location.hostname ? window.location.hostname : 'localhost';
+const token = typeof localStorage !== 'undefined' ? localStorage.getItem('obd_token') : null;
 
 const primaryConfig: SocketIoConfig = {
-  url: 'http://'+ ips.ip +':5000',
-  options: { secure: true, transports: ['websocket'] },
+  url: `http://${host}:5000`,
+  options: {
+    transports: ['websocket'],
+    ...(token ? { auth: { token } } : {}),
+  },
 };
+
 @NgModule({
   declarations: [
     AppComponent,
@@ -63,7 +61,6 @@ const primaryConfig: SocketIoConfig = {
     ProfileComponent,
     SettingsComponent,
     StatisticaComponent,
-    CruscottoModelComponent
   ],
   imports: [
     CardModule,
@@ -75,7 +72,7 @@ const primaryConfig: SocketIoConfig = {
     Dialog,
     InputGroupModule,
     InputGroupAddonModule,
-    InputTextModule ,
+    InputTextModule,
     ReactiveFormsModule,
     FormsModule,
     SliderModule,
@@ -83,26 +80,19 @@ const primaryConfig: SocketIoConfig = {
     ToggleSwitchModule,
     IftaLabelModule,
     DividerModule,
-    ChartModule,
     SocketIoModule.forRoot(primaryConfig),
-    NgApexchartsModule
+    NgApexchartsModule,
   ],
   providers: [
     provideAnimations(),
-    importProvidersFrom(SocketIoModule.forRoot(primaryConfig)),
     ObdService,
-    ConsumiCarburanteService,
-    DiagnosiService,
-    EmissioniService,
     MotorePrestazioniService,
-    TemperatureSensoriService,
     AlertService,
     MessageService,
     SocketRequestsService,
     ResponsiveService,
     AltriDatiService,
     RichiesteCanaliService,
-    UtilsService,
     providePrimeNG({
       theme: {
         preset: Aura,
@@ -112,14 +102,9 @@ const primaryConfig: SocketIoConfig = {
   bootstrap: [AppComponent],
 })
 export class AppModule {
-
-  //on socket connect error print a log
   constructor(private socket: Socket) {
-    console.log(ips.ip);
-
     this.socket.on('connect_error', () => {
       console.log('Connection error');
     });
   }
-
- }
+}

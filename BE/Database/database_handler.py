@@ -1,21 +1,29 @@
 import sqlite3
-import os
+from pathlib import Path
 
-DB_PATH = 'obd2py.db'
+BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_DB_PATH = BASE_DIR / "obd2py.db"
+
+# Timestamp locali coerenti con l'orologio del Raspberry Pi (niente offset fisso +1h).
+NOW_LOCAL = "datetime('now', 'localtime')"
+
 
 class DatabaseHandler:
-    def __init__(self):
+    def __init__(self, db_path=None, retention_days=30):
+        self.db_path = Path(db_path) if db_path else DEFAULT_DB_PATH
         self.conn = None
         self.connect()
         self.create_tables()
-        self.delete_simulated_data()
+        self.prune_old_data(retention_days)
 
     def connect(self):
         """Establishes a connection to the SQLite database."""
         try:
-            self.conn = sqlite3.connect(DB_PATH)
-            self.conn.row_factory = sqlite3.Row # Access columns by name
-            print(f"✅ Connesso al database SQLite: {DB_PATH}")
+            self.conn = sqlite3.connect(str(self.db_path))
+            self.conn.row_factory = sqlite3.Row  # Access columns by name
+            self.conn.execute("PRAGMA journal_mode=WAL")
+            self.conn.execute("PRAGMA synchronous=NORMAL")
+            print(f"✅ Connesso al database SQLite: {self.db_path}")
         except sqlite3.Error as e:
             print(f"❌ Errore di connessione al database: {e}")
             self.conn = None
@@ -27,14 +35,14 @@ class DatabaseHandler:
             print("🔌 Connessione al database chiusa.")
 
     def create_tables(self):
-        """Creates necessary tables if they don't exist."""
+        """Creates necessary tables and indexes if they don't exist."""
         if not self.conn:
             print("⚠️ Impossibile creare tabelle: nessuna connessione al database.")
             return
 
         try:
             cursor = self.conn.cursor()
-            
+
             # Table for storing categories of data (e.g., 'motore', 'gyroscope')
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS Categories (
@@ -42,7 +50,7 @@ class DatabaseHandler:
                     Name TEXT NOT NULL UNIQUE
                 )
             """)
-            
+
             # Table for storing time-series data from any category
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS OBDData (
@@ -89,59 +97,91 @@ class DatabaseHandler:
                 )
             """)
 
+            # Indici per le query a intervallo (grafici e storico).
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_motore_timestamp ON MotorePrestazioniData(Timestamp)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_altri_timestamp ON AltriDatiData(Timestamp)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_obddata_cat_ts ON OBDData(CategoryID, Timestamp)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dtc_timestamp ON dtc_codes(Timestamp)")
+
             self.conn.commit()
-            print("✅ Tabelle del database verificate/create con successo.")
+            print("✅ Tabelle e indici del database verificati/creati con successo.")
         except sqlite3.Error as e:
             print(f"❌ Errore durante la creazione delle tabelle: {e}")
 
+    def prune_old_data(self, retention_days):
+        """Deletes rows older than retention_days from telemetry tables."""
+        if not self.conn:
+            return
+        try:
+            days = int(retention_days)
+            if days <= 0:
+                return
+            cutoff = f"-{days} days"
+            cursor = self.conn.cursor()
+            removed = 0
+            for table in ("MotorePrestazioniData", "AltriDatiData", "OBDData", "dtc_codes"):
+                cursor.execute(
+                    f"DELETE FROM {table} WHERE Timestamp < datetime('now', 'localtime', ?)",
+                    (cutoff,),
+                )
+                removed += cursor.rowcount
+            self.conn.commit()
+            if removed:
+                print(f"🧹 Rimossi {removed} record più vecchi di {days} giorni.")
+        except sqlite3.Error as e:
+            print(f"❌ Errore durante la pulizia dei dati vecchi: {e}")
+
     def get_or_create_category(self, category_name):
         """Gets the ID of a category, creating it if it doesn't exist."""
-        if not self.conn: return None
+        if not self.conn:
+            return None
         try:
             cursor = self.conn.cursor()
             cursor.execute("SELECT CategoryID FROM Categories WHERE Name = ?", (category_name,))
             result = cursor.fetchone()
             if result:
-                return result['CategoryID']
-            else:
-                cursor.execute("INSERT INTO Categories (Name) VALUES (?)", (category_name,))
-                self.conn.commit()
-                return cursor.lastrowid
+                return result["CategoryID"]
+            cursor.execute("INSERT INTO Categories (Name) VALUES (?)", (category_name,))
+            self.conn.commit()
+            return cursor.lastrowid
         except sqlite3.Error as e:
             print(f"❌ Errore in get_or_create_category: {e}")
             return None
 
     def insert_data(self, category_name, value):
         """Inserts a data point for a specific category."""
-        if not self.conn: return
+        if not self.conn:
+            return
         category_id = self.get_or_create_category(category_name)
         if category_id:
             try:
                 cursor = self.conn.cursor()
-                # Use datetime('now', '+1 hour') to adjust for the user's timezone (e.g., UTC+1)
-                cursor.execute("INSERT INTO OBDData (CategoryID, Value, Timestamp) VALUES (?, ?, datetime('now', '+1 hour'))", (category_id, str(value)))
+                cursor.execute(
+                    f"INSERT INTO OBDData (CategoryID, Value, Timestamp) VALUES (?, ?, {NOW_LOCAL})",
+                    (category_id, str(value)),
+                )
                 self.conn.commit()
             except sqlite3.Error as e:
                 print(f"❌ Errore durante l'inserimento dei dati: {e}")
 
     def insert_motore_prestazioni_data(self, data):
         """Inserts a performance engine data point into the specific table."""
-        if not self.conn: return
+        if not self.conn:
+            return
         try:
             cursor = self.conn.cursor()
-            query = """
-                INSERT INTO MotorePrestazioniData 
+            query = f"""
+                INSERT INTO MotorePrestazioniData
                 (rpm, velocita, acceleratore, pressione_map, flusso_maf, simulated, Timestamp)
-                VALUES (:rpm, :velocita, :acceleratore, :pressione_map, :flusso_maf, :simulated, datetime('now', '+1 hour'))
+                VALUES (:rpm, :velocita, :acceleratore, :pressione_map, :flusso_maf, :simulated, {NOW_LOCAL})
             """
-            # Ensure all keys are present, providing a default if not
             data_to_insert = {
-                'rpm': data.get('rpm'),
-                'velocita': data.get('velocita'),
-                'acceleratore': data.get('acceleratore'),
-                'pressione_map': data.get('pressione_map'),
-                'flusso_maf': data.get('flusso_maf'),
-                'simulated': data.get('simulated', False)
+                "rpm": data.get("rpm"),
+                "velocita": data.get("velocita"),
+                "acceleratore": data.get("acceleratore"),
+                "pressione_map": data.get("pressione_map"),
+                "flusso_maf": data.get("flusso_maf"),
+                "simulated": bool(data.get("simulated", False)),
             }
             cursor.execute(query, data_to_insert)
             self.conn.commit()
@@ -150,64 +190,54 @@ class DatabaseHandler:
 
     def insert_altri_dati_data(self, data):
         """Inserts other data (like km_percorsi) into the specific table."""
-        if not self.conn: return
+        if not self.conn:
+            return
         try:
             cursor = self.conn.cursor()
-            query = """
-                INSERT INTO AltriDatiData 
+            query = f"""
+                INSERT INTO AltriDatiData
                 (km_percorsi, simulated, Timestamp)
-                VALUES (:km_percorsi, :simulated, datetime('now', '+1 hour'))
+                VALUES (:km_percorsi, :simulated, {NOW_LOCAL})
             """
             data_to_insert = {
-                'km_percorsi': data.get('km_percorsi'),
-                'simulated': data.get('simulated', False)
+                "km_percorsi": data.get("km_percorsi"),
+                "simulated": bool(data.get("simulated", False)),
             }
             cursor.execute(query, data_to_insert)
             self.conn.commit()
         except sqlite3.Error as e:
             print(f"❌ Errore durante l'inserimento degli 'altri dati': {e}")
 
-    def insert_dtc(self, code, description, status):
-        """Inserts a Diagnostic Trouble Code (DTC) into the database."""
-        if not self.conn: return
+    def get_last_km(self):
+        """Returns the last persisted cumulative km, or None."""
+        if not self.conn:
+            return None
         try:
             cursor = self.conn.cursor()
-            # Use datetime('now', '+1 hour') to adjust for the user's timezone
-            cursor.execute("INSERT INTO dtc_codes (Code, Description, Status, Timestamp) VALUES (?, ?, ?, datetime('now', '+1 hour'))", (code, description, status))
+            cursor.execute(
+                "SELECT km_percorsi FROM AltriDatiData WHERE simulated = 0 "
+                "ORDER BY Timestamp DESC, DataID DESC LIMIT 1"
+            )
+            row = cursor.fetchone()
+            return float(row["km_percorsi"]) if row and row["km_percorsi"] is not None else None
+        except sqlite3.Error as e:
+            print(f"❌ Errore durante la lettura degli ultimi km: {e}")
+            return None
+
+    def insert_dtc(self, code, description, status):
+        """Inserts a Diagnostic Trouble Code (DTC) into the database."""
+        if not self.conn:
+            return
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute(
+                f"INSERT INTO dtc_codes (Code, Description, Status, Timestamp) VALUES (?, ?, ?, {NOW_LOCAL})",
+                (code, description, status),
+            )
             self.conn.commit()
             print(f"✅ DTC Inserito: {code}")
         except sqlite3.Error as e:
             print(f"❌ Errore durante l'inserimento del DTC: {e}")
-
-    def delete_simulated_data(self):
-        """Deletes all records from OBDData that were marked as simulated."""
-        if not self.conn:
-            print("⚠️ Impossibile eliminare dati simulati: nessuna connessione al database.")
-            return
-
-        try:
-            cursor = self.conn.cursor()
-            # The LIKE operator is used for broad compatibility, as it doesn't depend on the SQLite JSON1 extension.
-            # It finds any entry where the 'Value' text contains the substring '"simulated": true'.
-            cursor.execute("""
-                DELETE FROM OBDData 
-                WHERE Value LIKE '%"simulated": true%'
-            """)
-            # Also delete from the new specific table
-            cursor.execute("""
-                DELETE FROM MotorePrestazioniData
-                WHERE simulated = 1
-            """)
-
-            # Also delete from the 'altri dati' table
-            cursor.execute("""
-                DELETE FROM AltriDatiData
-                WHERE simulated = 1
-            """)
-            self.conn.commit()
-            print(f"🧹 Dati simulati precedenti eliminati ({cursor.rowcount} record).")
-        except sqlite3.Error as e:
-            print(f"❌ Errore durante l'eliminazione dei dati simulati: {e}")
 
     def get_data_by_category_and_range(self, category_name, start_date, end_date):
         """
@@ -217,19 +247,19 @@ class DatabaseHandler:
         if not self.conn:
             print("⚠️ Impossibile recuperare dati: nessuna connessione al database.")
             return []
-        
+
         try:
             cursor = self.conn.cursor()
             query = ""
 
-            if category_name == 'motore_prestazioni':
+            if category_name == "motore_prestazioni":
                 query = """
                     SELECT Timestamp, rpm, velocita, acceleratore, pressione_map, flusso_maf, simulated
                     FROM MotorePrestazioniData
                     WHERE Timestamp BETWEEN ? AND ?
                     ORDER BY Timestamp ASC
                 """
-            elif category_name == 'altri_dati':
+            elif category_name == "altri_dati":
                 query = """
                     SELECT Timestamp, km_percorsi, simulated
                     FROM AltriDatiData
@@ -246,7 +276,7 @@ class DatabaseHandler:
                     ORDER BY d.Timestamp ASC
                 """
 
-            if category_name in ['motore_prestazioni', 'altri_dati']:
+            if category_name in ["motore_prestazioni", "altri_dati"]:
                 cursor.execute(query, (start_date, end_date))
             else:
                 cursor.execute(query, (category_name, start_date, end_date))
@@ -256,21 +286,3 @@ class DatabaseHandler:
         except sqlite3.Error as e:
             print(f"❌ Errore durante il recupero dei dati per intervallo: {e}")
             return []
-
-# Example usage:
-if __name__ == '__main__':
-    import json
-    db = DatabaseHandler()
-    
-    # Example of inserting engine data (as a JSON string)
-    engine_data = {"rpm": 2500, "speed": 100, "throttle_pos": 45.5}
-    db.insert_data('motore_prestazioni', json.dumps(engine_data))
-
-    # Example of inserting gyroscope data
-    gyro_data = {"pitch": 1.2, "roll": -0.5}
-    db.insert_data('gyroscope', json.dumps(gyro_data))
-
-    # Example of inserting a DTC
-    db.insert_dtc('P0420', 'Catalyst System Efficiency Below Threshold (Bank 1)', 'pending')
-
-    db.close()

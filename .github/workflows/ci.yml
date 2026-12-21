@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main, AI-Review-2.0]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: python -m pip install protobuf==5.29.3
+      - name: Compile backend
+        run: python -m py_compile BE/main.py BE/config.py BE/obd_pb2.py BE/Database/database_handler.py BE/OBD_Handler/altri_dati.py BE/OBD_Handler/motore_prestazioni.py BE/led/led.py BE/gyroscope/gyroscope.py BE/ps3_controller/controller_evdev.py
+      - name: Backend tests
+        run: python -m unittest discover -s BE/tests -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: FE
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: FE/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Production build
+        run: npm run build -- --configuration production
+      - name: Unit tests
+        run: npm test -- --watch=false --browsers=ChromeHeadless

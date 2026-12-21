@@ -1,29 +1,48 @@
-import { TestBed } from '@angular/core/testing';
-import { RouterTestingModule } from '@angular/router/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { ChildrenOutletContexts } from '@angular/router';
+import { EMPTY, Subject } from 'rxjs';
 import { AppComponent } from './app.component';
+import { AlertService, alert_interface } from './Services/alert.service';
+import { ResponsiveService } from './Services/responsive.service';
+import { MessageService } from 'primeng/api';
 
 describe('AppComponent', () => {
-  beforeEach(() => TestBed.configureTestingModule({
-    imports: [RouterTestingModule],
-    declarations: [AppComponent]
-  }));
+  let component: AppComponent;
+  let fixture: ComponentFixture<AppComponent>;
+  let errorsSubject: Subject<alert_interface>;
 
-  it('should create the app', () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
+  beforeEach(async () => {
+    errorsSubject = new Subject();
+    await TestBed.configureTestingModule({
+      declarations: [AppComponent],
+      providers: [
+        { provide: ChildrenOutletContexts, useValue: {} },
+        { provide: MessageService, useValue: { add: () => undefined } },
+        {
+          provide: AlertService,
+          useValue: { getMessage: () => EMPTY, errors_subject: errorsSubject },
+        },
+        { provide: ResponsiveService, useValue: { setup_platform: () => undefined } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    }).compileComponents();
   });
 
-  it(`should have as title 'OBD2pyFE'`, () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    expect(app.title).toEqual('OBD2pyFE');
-  });
-
-  it('should render title', () => {
-    const fixture = TestBed.createComponent(AppComponent);
+  beforeEach(() => {
+    fixture = TestBed.createComponent(AppComponent);
+    component = fixture.componentInstance;
     fixture.detectChanges();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.content span')?.textContent).toContain('OBD2pyFE app is running!');
+  });
+
+  it('should create', () => {
+    expect(component).toBeTruthy();
+  });
+
+  it('forwards popup errors to PrimeNG messages', () => {
+    const messageService = TestBed.inject(MessageService);
+    const spy = spyOn(messageService, 'add');
+    errorsSubject.next({ type: 'error', title: 'Errore', message: 'Test', timestamp: new Date() });
+    expect(spy).toHaveBeenCalled();
   });
 });

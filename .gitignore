@@ -1,5 +1,3 @@
-# See http://help.github.com/ignore-files/ for more about ignoring files.
-
 # Compiled output
 /FE/dist
 /FE/tmp
@@ -41,11 +39,14 @@
 /FE/.DS_Store
 /FE/Thumbs.db
 
-#Python
-/BE/__pycache__
-BE/OBD_Handler/__pycache__/*.pyc
-BE/gyroscope/__pycache__/gyroscope.cpython-39.pyc
-BE/obd2py.db
-BE/OBD_Handler/__pycache__/motore_prestazioni.cpython-39.pyc
-BE/config.json
-config.json
+# Python
+__pycache__/
+*.py[cod]
+
+# Runtime data (secrets/config, database, logs)
+/BE/config.json
+/BE/obd2py.db
+/BE/obd2py.db-*
+/BE/ps3_controller/controller_log.txt
+/BE/gyroscope/calibration_data.json
+/BE/OBD_Handler/obd_command_scan_results.txt

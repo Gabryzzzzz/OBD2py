@@ -1,8 +1,5 @@
-import { Component, OnInit } from '@angular/core';
-import { Socket } from 'ngx-socket-io';
-import { map } from 'rxjs';
-import { obd_data } from 'src/app/Models/Interfaces/obd.interface';
-import { ObdService } from 'src/app/Services/obd.service';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
 import {
   motore_prestazioni,
   MotorePrestazioniService,
@@ -14,7 +11,7 @@ import {
   styleUrls: ['./home.component.css'],
   standalone: false,
 })
-export class HomeComponent implements OnInit {
+export class HomeComponent implements OnInit, OnDestroy {
   maxRpm: number = 7200; // RPM massimo
   rpmPercentage: number = 0; // Altezza della barra
   rpmColor: string = 'green'; // Colore iniziale
@@ -24,6 +21,8 @@ export class HomeComponent implements OnInit {
   throttleColor: string = 'green'; // Colore iniziale
 
   obd_data: motore_prestazioni | undefined;
+
+  private subscriptions = new Subscription();
 
   constructor(private motore: MotorePrestazioniService) {}
 
@@ -67,17 +66,20 @@ export class HomeComponent implements OnInit {
       const green = Math.max(0, 255 - red);
       this.throttleColor = `rgb(${red}, ${green}, 0)`;
       // console.log(this.throttleColor)
-      console.log(this.obd_data!.acceleratore);
-      console.log(this.throttlePercentage);
     }
   }
 
   ngOnInit(): void {
-    this.motore.getMessage().subscribe((data) => {
-      console.log(data);
-      this.obd_data = data;
-      this.handle_rpm();
-      this.handle_throttle();
-    });
+    this.subscriptions.add(
+      this.motore.getMessage().subscribe((data) => {
+        this.obd_data = data;
+        this.handle_rpm();
+        this.handle_throttle();
+      })
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
   }
 }

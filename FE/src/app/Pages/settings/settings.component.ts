@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { config_obd, ObdService } from 'src/app/Services/obd.service';
 
 @Component({
@@ -7,9 +8,10 @@ import { config_obd, ObdService } from 'src/app/Services/obd.service';
   styleUrls: ['./settings.component.css'],
   standalone: false,
 })
-export class SettingsComponent implements OnInit {
+export class SettingsComponent implements OnInit, OnDestroy {
 
   config: config_obd | undefined = undefined;
+  private subscriptions = new Subscription();
 
   port_list = [
     "COM0",
@@ -33,26 +35,22 @@ export class SettingsComponent implements OnInit {
     10
   ]
 
-  try_times_list = [
-    1,
-    2,
-    4,
-    6,
-    10
-  ]
-
   constructor(private obd_service: ObdService) { }
 
   ngOnInit() {
 
-    this.obd_service.configuration_subj.subscribe((data) => {
-      this.config = JSON.parse(data);
-      console.log(this.config);
-
-    });
+    this.subscriptions.add(
+      this.obd_service.configuration_subj.subscribe((data) => {
+        this.config = JSON.parse(data);
+      })
+    );
 
     this.obd_service.getConfiguration();
 
+  }
+
+  ngOnDestroy() {
+    this.subscriptions.unsubscribe();
   }
 
   invia_configurazione(){

@@ -6,7 +6,8 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "gen:proto": "npx -y @protobuf-ts/protoc --plugin=protoc-gen-es=.\\node_modules\\.bin\\protoc-gen-es.cmd --es_out=src/app/proto --es_opt=target=ts --proto_path=../proto ../proto/obd.proto"
   },
   "private": true,
   "dependencies": {
@@ -18,19 +19,18 @@
     "@angular/platform-browser": "^19.2.1",
     "@angular/platform-browser-dynamic": "^19.2.1",
     "@angular/router": "^19.2.1",
+    "@bufbuild/protobuf": "^2.2.5",
     "@primeng/themes": "^19.0.9",
     "@tailwindcss/postcss": "^4.0.14",
-    "apexcharts": "^5.3.6",
-    "chart.js": "^4.4.8",
+    "apexcharts": "^3.54.1",
     "ng-apexcharts": "^1.8.0",
     "ngx-socket-io": "^4.8.4",
     "postcss": "^8.5.3",
     "primeicons": "^7.0.0",
     "primeng": "^19.0.9",
-    "rxjs": "~7.8.0",
+    "rxjs": "~7.8.2",
     "tailwindcss": "^4.0.14",
     "tailwindcss-primeui": "^0.5.1",
-    "three": "^0.181.2",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.0"
   },
@@ -38,14 +38,14 @@
     "@angular-devkit/build-angular": "^19.2.1",
     "@angular/cli": "^19.2.1",
     "@angular/compiler-cli": "^19.2.1",
+    "@bufbuild/protoc-gen-es": "^2.2.5",
     "@types/jasmine": "~4.3.0",
-    "@types/three": "^0.181.0",
     "jasmine-core": "~4.6.0",
     "karma": "~6.4.0",
     "karma-chrome-launcher": "~3.2.0",
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
-    "karma-jasmine-html-reporter": "~2.1.0",
+    "karma-jasmine-html-reporter": "~1.7.0",
     "typescript": "~5.8.2"
   }
 }

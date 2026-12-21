@@ -1,60 +1,78 @@
-import obd
 import random
-from config import config as cfg
+
+import obd
+import obd_pb2
+
+
+def _read_value(connection, command):
+    """Reads a numeric value from the ECU, returning 0.0 on errors or empty values."""
+    try:
+        response = connection.query(command)
+        if response is None or response.value is None:
+            return 0.0
+        magnitude = getattr(response.value, "magnitude", response.value)
+        return float(magnitude)
+    except Exception:
+        return 0.0
+
+
+def _emit_and_save(dati, sio, db_handler):
+    proto = obd_pb2.MotoreData(
+        rpm=dati["rpm"],
+        velocita=dati["velocita"],
+        acceleratore=dati["acceleratore"],
+        pressione_map=dati["pressione_map"],
+        flusso_maf=dati["flusso_maf"],
+        simulated=dati["simulated"],
+    )
+    sio.emit("motore", proto.SerializeToString())
+    db_handler.insert_motore_prestazioni_data(dati)
+
 
 def leggi_dati(connection, sio, cfg, led, db_handler):
     comandi = {
         "rpm": obd.commands.RPM,
         "velocita": obd.commands.SPEED,
         "acceleratore": obd.commands.THROTTLE_POS,
-        "pressione_map": obd.commands.THROTTLE_POS, #da cambiare
-        "flusso_maf": obd.commands.THROTTLE_POS
+        "pressione_map": obd.commands.MAP,
+        "flusso_maf": obd.commands.MAF,
     }
 
-    #se non è connesso simulare i dati
+    # se non è connesso simulare i dati
     if not connection or not connection.is_connected():
         simula_dati(sio, cfg, led, db_handler)
-    else:
-        #leggi e formatta i vari dati per avere interi
-        dati = {}
-        if cfg.IS_RASPBERRY_PI and cfg.LED_CONFIG == "motore":
-            led.TMs[0].temperature(int(connection.query(obd.commands.COOLANT_TEMP).value.magnitude))
-            led.TMs[1].number(int(connection.query(obd.commands.SPEED).value.magnitude))
-            led.TMs[2].number(int(connection.query(obd.commands.THROTTLE_POS).value.magnitude))
-        for nome, comando in comandi.items():
-            try:
-                risposta = connection.query(comando)
-                dati[nome] = int(risposta.value.magnitude)
-            except Exception as e:
-                dati[nome] = 0
-        
-        dati['simulated'] = False
-        sio.emit('motore', dati)
-        db_handler.insert_motore_prestazioni_data(dati)
+        return
 
-        if cfg.SHOW_PRINTS:
-            print(f"📤 Motore: {dati}")
+    dati = {nome: _read_value(connection, comando) for nome, comando in comandi.items()}
+    dati["simulated"] = False
+
+    if cfg.IS_RASPBERRY_PI and cfg.LED_CONFIG == "motore" and led is not None:
+        led.show_temperature(led.TMs[0], _read_value(connection, obd.commands.COOLANT_TEMP))
+        led.show_number(led.TMs[1], dati["velocita"])
+        led.show_number(led.TMs[2], dati["acceleratore"])
+
+    _emit_and_save(dati, sio, db_handler)
+
+    if cfg.SHOW_PRINTS:
+        print(f"🚗 Motore: {dati}")
+
 
 def simula_dati(sio, cfg, led, db_handler):
-    # step_speed = 5  # Incremento per la velocità
-    # step_rpm = 300  # Incremento per gli RPM
-    # step_throttle = 5  # Incremento per la posizione dell'accelleratore
     dati = {
         "rpm": random.randint(800, 7200),
         "velocita": random.randint(0, 180),
         "acceleratore": random.randint(14, 75),
         "pressione_map": random.randint(0, 100),
-        "flusso_maf": random.randint(0, 100)
+        "flusso_maf": random.randint(0, 100),
+        "simulated": True,
     }
-    dati['simulated'] = True
 
-    if cfg.IS_RASPBERRY_PI and cfg.LED_CONFIG == "motore":
-        led.TMs[0].temperature(int(random.randint(0, 99)))
-        led.TMs[1].number(int(dati["velocita"]))
-        led.TMs[2].number(int(dati["rpm"]))
+    if cfg.IS_RASPBERRY_PI and cfg.LED_CONFIG == "motore" and led is not None:
+        led.show_temperature(led.TMs[0], random.randint(0, 99))
+        led.show_number(led.TMs[1], dati["velocita"])
+        led.show_number(led.TMs[2], dati["rpm"])
 
-    sio.emit('motore', dati)
-    db_handler.insert_motore_prestazioni_data(dati)
+    _emit_and_save(dati, sio, db_handler)
 
     if cfg.SHOW_PRINTS:
-        print(f"📤 Motore: {dati}")
+        print(f"🚗 Motore: {dati}")

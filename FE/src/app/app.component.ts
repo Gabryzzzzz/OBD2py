@@ -1,7 +1,8 @@
-import { Component, HostListener } from '@angular/core';
+import { Component, HostListener, OnDestroy } from '@angular/core';
 import { ChildrenOutletContexts } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { slideInAnimation } from './animations/slideInAnimation';
-import { MessageService, ResponsiveOverlayOptions } from 'primeng/api';
+import { MessageService } from 'primeng/api';
 import { AlertService, alert_interface } from './Services/alert.service';
 import { ResponsiveService } from './Services/responsive.service';
 
@@ -14,10 +15,11 @@ import { ResponsiveService } from './Services/responsive.service';
   standalone: false,
   animations: [slideInAnimation],
 })
-export class AppComponent {
+export class AppComponent implements OnDestroy {
   title = 'OBD2pyFE';
 
   visible_drawer = false;
+  private subscriptions = new Subscription();
 
   constructor(
     private contexts: ChildrenOutletContexts,
@@ -25,11 +27,17 @@ export class AppComponent {
     private alert_service: AlertService,
     private responsive_service: ResponsiveService
   ) {
-    alert_service.getMessage().subscribe();
-    alert_service.errors_subject.subscribe((data) => {
-      this.show_error_alert(data);
-      // responsive_service.onResize()
-    });
+    this.subscriptions.add(alert_service.getMessage().subscribe());
+    this.subscriptions.add(
+      alert_service.errors_subject.subscribe((data) => {
+        this.show_error_alert(data);
+        // responsive_service.onResize()
+      })
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
   }
 
   @HostListener('window:resize', ['$event'])

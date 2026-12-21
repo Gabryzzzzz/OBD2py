@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package obd2py;
+
+// Telemetria motore diffusa dall'evento socket.io "motore".
+message MotoreData {
+  double rpm = 1;
+  double velocita = 2;
+  double acceleratore = 3;
+  double pressione_map = 4;
+  double flusso_maf = 5;
+  bool simulated = 6;
+}
+
+// Distanza cumulativa diffusa dall'evento socket.io "altri_dati".
+message AltriDati {
+  double km_percorsi = 1;
+}
+
+// Posizione giroscopio diffusa dall'evento socket.io "posizione".
+message Posizione {
+  double pitch = 1;
+  double roll = 2;
+  double temperatura = 3;
+}
+
+// Riga generica per l'evento socket.io "data_range_result".
+message RangeRow {
+  string timestamp = 1;
+  oneof payload {
+    MotoreData motore = 2;
+    AltriDati altri_dati = 3;
+    string value_json = 4;
+  }
+}
+
+message RangeResult {
+  repeated RangeRow rows = 1;
+}

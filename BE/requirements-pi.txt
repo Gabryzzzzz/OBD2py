@@ -1,0 +1,9 @@
+# Backend OBD2py - extra Raspberry Pi (LED TM1637, giroscopio MPU6050, PS3 controller, OLED)
+-r requirements.txt
+tm1637==0.1
+Adafruit-Blinka==8.49.0
+adafruit-circuitpython-mpu6050==1.3.1
+adafruit-circuitpython-ssd1306==2.12.17
+Pillow==11.1.0
+evdev==1.7.1
+pydbus==0.6.0

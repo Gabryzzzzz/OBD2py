@@ -1,0 +1,7 @@
+{
+    "OBD_PORT": "/dev/ttyUSB0",
+    "UPDATE_INTERVAL": 0.5,
+    "SHOW_PRINTS": false,
+    "LED_CONFIG": "motore",
+    "RETENTION_DAYS": 30
+}

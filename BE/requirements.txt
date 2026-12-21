@@ -1,0 +1,5 @@
+# Backend OBD2py - dipendenze comuni
+obd==0.7.1
+python-socketio==5.12.0
+eventlet==0.38.2
+protobuf==5.29.3

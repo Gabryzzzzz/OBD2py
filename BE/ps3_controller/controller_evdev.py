@@ -6,7 +6,7 @@ import os
 import evdev
 from evdev import ecodes
 
-LOG_FILE = "controller_log.txt"
+LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "controller_log.txt")
 TARGET_DEVICE_NAME = "PLAYSTATION"
 BUTTON_MAP_FILE = "button_map.json"
 

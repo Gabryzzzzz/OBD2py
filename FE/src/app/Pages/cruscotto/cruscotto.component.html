@@ -72,7 +72,6 @@
   </div>
   <div class="card_cruscotto grid gap-1">
     <!-- <p-chart type="line" [data]="chart_data" [options]="chart_options" class="h-full w-full" /> -->
-    <!-- <app-cruscotto-model></app-cruscotto-model> -->
     <!-- Chart for Speed and Throttle -->
     <apx-chart [series]="speedThrottleChartOptions.series" [chart]="speedThrottleChartOptions.chart"
       [xaxis]="speedThrottleChartOptions.xaxis" [dataLabels]="speedThrottleChartOptions['dataLabels']"
@@ -121,7 +120,7 @@
 <p-drawer header="Test" [(visible)]="visible_test_page" position="right" styleClass="!w-3/4 pc:!w-1/3">
   <div class="card_cruscotto flex flex-col gap-5 p-5 take_all_space overflow-y-scroll">
     <div class="flex items-center">
-      <p-toggleswitch [(ngModel)]="test_mode" (onChange)="handle_test_mode(1)">
+      <p-toggleswitch [(ngModel)]="test_mode" (onChange)="handle_test_mode()">
         <ng-template #handle let-checked="checked">
           <i [ngClass]="['!text-xs', 'pi', checked ? 'pi-check' : 'pi-times']"></i>
         </ng-template>
@@ -136,7 +135,7 @@
       </p-iftalabel>
       <!-- <input type="text" pInputText [(ngModel)]="test_fixed_throttle" class="w-full mb-4" /> -->
       <p-slider [(ngModel)]="test_fixed_throttle" class="w-full"
-        (onChange)="this.obd_data!.acceleratore = test_fixed_throttle; handle_test_mode()" [min]="0" [max]="100" />
+        (onChange)="handle_test_mode()" [min]="0" [max]="100" />
     </div>
     <div>
       <!-- <label for="">Accelleratore</label> -->
@@ -146,7 +145,7 @@
       </p-iftalabel>
       <!-- <input type="text" pInputText [(ngModel)]="test_fixed_throttle" class="w-full mb-4" /> -->
       <p-slider [(ngModel)]="test_fixed_rpm" class="w-full"
-        (onChange)="this.obd_data!.rpm = test_fixed_rpm; handle_test_mode()" [min]="0" [max]="7200" />
+        (onChange)="handle_test_mode()" [min]="0" [max]="7200" />
     </div>
     <div>
       <!-- <label for="">Accelleratore</label> -->
@@ -156,7 +155,7 @@
       </p-iftalabel>
       <!-- <input type="text" pInputText [(ngModel)]="test_fixed_throttle" class="w-full mb-4" /> -->
       <p-slider [(ngModel)]="test_fixed_speed" class="w-full"
-        (onChange)="this.obd_data!.velocita= test_fixed_speed; handle_test_mode()" [min]="0" [max]="200" />
+        (onChange)="handle_test_mode()" [min]="0" [max]="200" />
     </div>
     <div class="flex flex-col gap-2 grow-0 row-span-2 py-5">
       <p class="p-text-secondary block text-white">Test socket verso python</p>
@@ -165,7 +164,6 @@
           (onClick)="get_ips()"></p-button> -->
       <div class="flex flex-col gap-1 mx-2">
         <p class="p-text-secondary block text-white">Local ip: {{local_ip == '' ? 'Non cercato' : local_ip}}</p>
-        <p class="p-text-secondary block text-white">Public ip: {{public_ip == '' ? 'Non cercato' : public_ip}}</p>
       </div>
       <div class="flex flex-col gap-1 mx-2">
         <p-button severity="contrast" size="large" label="Test led" (onClick)="test_led('acc')" />
